@@ -52,6 +52,7 @@ def skip_registration_question(
     params: Any = None,
     *,
     is_organizer: Any = False,
+    ticket_in_form: bool = False,
 ) -> bool:
     """Determine if a registration question should be skipped.
 
@@ -64,6 +65,7 @@ def skip_registration_question(
         features: List of enabled features
         params: Additional parameters including run and member
         is_organizer: Whether user is organizer
+        ticket_in_form: Whether the ticket is chosen in the same form, which toggles ticket questions client side
 
     Returns:
         True if question should be skipped, False otherwise
@@ -73,7 +75,7 @@ def skip_registration_question(
         return True
 
     # Check ticket restrictions
-    if _skip_question_tickets(features, registration, question):
+    if _skip_question_tickets(features, registration, question, ticket_in_form=ticket_in_form):
         return True
 
     # Check faction restrictions
@@ -101,15 +103,20 @@ def _skip_question_allowed(
     return bool(not is_run_organizer and params["member"].id not in allowed_map)
 
 
-def _skip_question_tickets(features: dict, registration: Registration, question: dict) -> bool:
-    """Check if skip showing question if the correct ticket is not selected."""
+def _skip_question_tickets(
+    features: dict, registration: Registration, question: dict, *, ticket_in_form: bool = False
+) -> bool:
+    """Check if skip showing question if the correct ticket is not selected.
+
+    Without a ticket, the question is kept only when the ticket is chosen in the same form.
+    """
     if "reg_que_tickets" not in features or not registration or not registration.pk:
         return False
 
     allowed_ticket_uuids = [ticket_uuid for ticket_uuid in question.get("tickets_map", []) if ticket_uuid is not None]
     if allowed_ticket_uuids:
         if not registration.ticket:
-            return True
+            return not ticket_in_form
 
         if registration.ticket.uuid not in allowed_ticket_uuids:
             return True

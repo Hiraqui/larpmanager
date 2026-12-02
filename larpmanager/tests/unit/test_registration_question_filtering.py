@@ -20,11 +20,13 @@
 
 """Tests for registration question filtering features (reg_que_*)"""
 
+import json
 import uuid
 
 import pytest
 
 from larpmanager.cache.question import get_cached_registration_questions, skip_registration_question
+from larpmanager.forms.base import get_question_key
 from larpmanager.forms.registration import RegistrationForm
 from larpmanager.models.form import QuestionStatus
 from larpmanager.models.writing import Faction
@@ -187,6 +189,44 @@ class TestRegistrationQuestionTicketFiltering(BaseTestCase):
         field_name = f"que_{question.uuid}_tr"
         if field_name in form.fields:
             self.assertFalse(form.fields[field_name].required)
+
+    def test_form_shows_ticket_question_for_saved_registration_without_ticket(self) -> None:
+        """Test a saved registration without ticket (approved signup request) gets ticket-restricted questions"""
+        event = self.get_event()
+        run = self.get_run()
+        member = self.get_member()
+        ticket1 = self.ticket(event=event, name="VIP", number=1)
+        ticket2 = self.ticket(event=event, name="Standard", number=2)
+
+        # Create mandatory question for ticket1
+        question = self.question(event=event, status=QuestionStatus.MANDATORY)
+        question.tickets.add(ticket1)
+
+        # Approved signup request: saved, not pending, ticket still to be chosen
+        registration = self.create_registration(member=member, run=run, ticket=None, pending=False)
+
+        context = {
+            "event": event,
+            "run": run,
+            "member": member,
+            "currency_symbol": "EUR",
+            "features": ["reg_que_tickets"],
+        }
+        field_name = get_question_key(question)
+
+        # Question is in the form, mapped to its ticket for the client side toggle
+        form = RegistrationForm(context=context, instance=registration)
+        self.assertIn(field_name, form.fields)
+        self.assertEqual(json.loads(form.tickets_map), {field_name: [str(ticket1.uuid)]})
+
+        # Required when its ticket is chosen
+        form.sel_ticket_map(str(ticket1.uuid))
+        self.assertTrue(form.fields[field_name].required)
+
+        # Not required when another ticket is chosen
+        form = RegistrationForm(context=context, instance=registration)
+        form.sel_ticket_map(str(ticket2.uuid))
+        self.assertFalse(form.fields[field_name].required)
 
 
 class TestRegistrationQuestionFactionFiltering(BaseTestCase):

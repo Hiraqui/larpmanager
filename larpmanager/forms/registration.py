@@ -232,7 +232,7 @@ class RegistrationForm(BaseRegistrationForm):
             registration_counts: Registration count data
 
         """
-        if skip_registration_question(question, self.instance, self.params["features"]):
+        if skip_registration_question(question, self.instance, self.params["features"], ticket_in_form=True):
             return
 
         k = self._init_field(question, registration_counts=registration_counts, is_organizer=False)
